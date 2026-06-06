@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>接金幣小遊戲</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #2c3e50;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            color: white;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #score-board {
+            font-size: 24px;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+
+        /* 遊戲畫布 */
+        canvas {
+            background: linear-gradient(to bottom, #1a2a6c, #b21f1f, #fdbb2d);
+            box-shadow: 0px 10px 30px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            display: block;
+        }
+
+        .instructions {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #bdc3c7;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>接金幣大作戰</h1>
+    <div id="score-board">分數: <span id="score">0</span></div>
+    
+    <canvas id="gameCanvas" width="400" height="500"></canvas>
+
+    <div class="instructions">
+        操作方式：使用鍵盤左右方向鍵 (← / →) 或 A / D 鍵移動籃子。<br>
+        閃避炸彈，接到越多金幣分數越高！
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreEl = document.getElementById("score");
+
+        // 遊戲狀態
+        let score = 0;
+        let gameOver = false;
+        let baseSpeed = 3; // 初始掉落速度
+
+        // 籃子設定
+        const basket = {
+            x: canvas.width / 2 - 40,
+            y: canvas.height - 30,
+            width: 80,
+            height: 20,
+            speed: 8,
+            dx: 0
+        };
+
+        // 掉落物陣列
+        let items = [];
+
+        // 鍵盤監聽
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+                basket.dx = -basket.speed;
+            } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+                basket.dx = basket.speed;
+            }
+        });
+
+        document.addEventListener("keyup", (e) => {
+            if (["ArrowLeft", "ArrowRight", "a", "A", "d", "D"].includes(e.key)) {
+                basket.dx = 0;
+            }
+        });
+
+        // 隨機生成掉落物 (金幣或炸彈)
+        function spawnItem() {
+            if (gameOver) return;
+
+            const radius = 12;
+            const x = Math.random() * (canvas.width - radius * 2) + radius;
+            // 80% 機率是金幣，20% 是炸彈
+            const type = Math.random() < 0.8 ? "coin" : "bomb"; 
+            
+            // 隨著分數提高，速度微幅增加
+            const speed = baseSpeed + Math.floor(score / 50) * 0.5;
+
+            items.push({ x, y: -radius, radius, type, speed });
+
+            // 隨機生時間隔 (500ms ~ 1200ms)
+            setTimeout(spawnItem, Math.random() * 700 + 500);
+        }
+
+        // 更新遊戲數據
+        function update() {
+            if (gameOver) return;
+
+            // 移動籃子並限制在畫布內
+            basket.x += basket.dx;
+            if (basket.x < 0) basket.x = 0;
+            if (basket.x + basket.width > canvas.width) basket.x = canvas.width - basket.width;
+
+            // 更新所有掉落物位置
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                item.y += item.speed;
+
+                // 碰撞檢測 (檢測物體是否落入籃子範圍)
+                if (
+                    item.y + item.radius >= basket.y &&
+                    item.x >= basket.x &&
+                    item.x <= basket.x + basket.width
+                ) {
+                    if (item.type === "coin") {
+                        score += 10;
+                    } else {
+                        score = Math.max(0, score - 20); // 扣分，最低為 0
+                    }
+                    scoreEl.innerText = score;
+                    items.splice(i, 1);
+                    continue;
+                }
+
+                // 超出邊界則移除
+                if (item.y - item.radius > canvas.height) {
+                    items.splice(i, 1);
+                }
+            }
+        }
+
+        // 繪製畫面
+        function draw() {
+            // 清空畫布
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 繪製籃子
+            ctx.fillStyle = "#ecf0f1";
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#fff";
+            ctx.fillRect(basket.x, basket.y, basket.width, basket.height, 5);
+            ctx.shadowBlur = 0; // 重設陰影
+
+            // 繪製掉落物
+            items.forEach(item => {
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                
+                if (item.type === "coin") {
+                    ctx.fillStyle = "#f1c40f"; // 金色
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = "#f1c40f";
+                } else {
+                    ctx.fillStyle = "#e74c3c"; // 紅色炸彈
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = "#e74c3c";
+                }
+                
+                ctx.fill();
+                ctx.closePath();
+                ctx.shadowBlur = 0; // 重設陰影
+            });
+        }
+
+        // 遊戲主循環
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        // 啟動遊戲
+        spawnItem();
+        loop();
+    </script>
+</body>
+</html>
